@@ -222,7 +222,7 @@ docker compose restart inaseg inacelery
 |---|---|---|
 | `TRASH_ENABLED` | `1` | 是否启用。设 `0` 退回直接删除（不推荐） |
 | `TRASH_DIR` | `/inaseg/.trash` | 回收站根目录（容器内路径，对应宿主机 `./.trash/`） |
-| `TRASH_KEEP_DAYS` | `7` | 保留天数，超期在下次移动文件时自动清理。设 `0` 永久保留 |
+| `TRASH_KEEP_DAYS` | `3` | 保留天数，超期在下次移动文件时自动清理。设 `0` 永久保留 |
 
 **为什么需要它**：切歌流程会删源录播和全部切片，一旦程序有 bug（比如归一化失败、
 切片参数错了），产物就永久丢失。有了回收站，发现问题还能找回原始素材重跑。
@@ -235,8 +235,8 @@ docker compose restart inaseg inacelery
 # 看回收站占用
 du -sh .trash/
 
-# 删掉 7 天前的
-find .trash -maxdepth 1 -type d -name '2026-*' -mtime +7 -exec rm -rf {} +
+# 删掉 3 天前的
+find .trash -maxdepth 1 -type d -name '2026-*' -mtime +3 -exec rm -rf {} +
 
 # 全部清空
 rm -rf .trash/*

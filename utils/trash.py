@@ -6,7 +6,7 @@
 
 配置（环境变量，可放在 .env）：
     TRASH_DIR       回收站根目录，默认 /inaseg/.trash
-    TRASH_KEEP_DAYS 保留天数，默认 7；设为 0 表示永久保留
+    TRASH_KEEP_DAYS 保留天数，默认 3；设为 0 表示永久保留
     TRASH_ENABLED   设为 0 可关闭（退回直接删除），默认开启
 
 用法：
@@ -22,7 +22,7 @@ import time
 
 # 默认值与 .env.example 保持一致
 DEFAULT_TRASH_DIR = '/inaseg/.trash'
-DEFAULT_KEEP_DAYS = 7
+DEFAULT_KEEP_DAYS = 3
 
 
 def _enabled() -> bool:
