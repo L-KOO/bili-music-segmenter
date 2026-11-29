@@ -528,8 +528,12 @@ merge_group(){
             log "  [DRY] 单文件归一化并移动：$(basename "$first") → $out_name"
             return 0
         fi
-        local swork="$work/single"
-        mkdir -p "$swork"
+        # 注意：此处不能用 $work —— 它在多段分支（下方）才定义，
+        # 单文件分支执行时还是空值，会拼成 /single 导致 Permission denied。
+        # 这里用 TMP_DIR 独立建临时目录。
+        local swork
+        swork="$TMP_DIR/single_$$_$(basename "$first" | tr -c "A-Za-z0-9" "_")"
+        mkdir -p "$swork" || { log "  [警告] 无法创建临时目录 $swork，跳过归一化"; }
         local single_out="$first"
         if normalize_video "$first" "$swork"; then
             single_out="$NORMALIZED_OUT"
