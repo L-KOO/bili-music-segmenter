@@ -13,6 +13,7 @@ os.environ.setdefault('TF_NUM_INTRAOP_THREADS', '4')
 os.environ.setdefault('TF_NUM_INTEROP_THREADS', '1')
 
 from segment.shazam import shazaming
+from utils.trash import move_to_trash
 from network.download import ytbdl
 from segment.segment import extract_mah_stuff, extract_music, segment_wrapper,\
     SEGMENT_THRES, TimestampMismatch
@@ -126,7 +127,8 @@ if __name__ == '__main__':
             'segmentation', media, 'stopped to prevent posssible duplication'))
     logging.info(['segmentation', media, 'successful'])
     if args.cleanup and os.path.isfile(media):
-        os.remove(media)
+        # 移入回收站而不是直接删除：单文件切歌的唯一源，删了就找不回来
+        move_to_trash(media, '单文件切歌完成')
     if args.shazam:
         async def myshazam():
             await shazaming(

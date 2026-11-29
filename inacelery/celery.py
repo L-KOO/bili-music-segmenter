@@ -2,13 +2,13 @@ from celery import Celery
 import subprocess
 import logging
 import json
-import shutil
 import os
 import time
 # 1. 导入 random 模块用于生成随机数
 import random
 
 from utils.util import retry
+from utils.trash import move_to_trash
 
 
 class SourceGone(BaseException):
@@ -52,8 +52,7 @@ def cleanup_dir(cmd):
         logging.warning(['目录里还有 %d 个 mp4，不清理' % len(left), d])
         return
     try:
-        shutil.rmtree(d)
-        logging.info(['已清理空目录', d])
+        move_to_trash(d, '上传完成-清理目录')
     except Exception as e:
         logging.error(['清理目录失败', d, repr(e)])
 
@@ -89,12 +88,12 @@ def add(cmd):
         cleanup_dir(cmd)
         return
     logging.info([cmd, 'completed.'])
-    logging.info(['removing', cmd[2]])
-    # 4. 增加异常捕获（可选但推荐）：避免删除目录失败导致任务崩溃
+    logging.info(['moving to trash', cmd[2]])
+    # 上传成功的切片移入回收站，不直接删除（万一下错稿件还能找回来）
     try:
-        shutil.rmtree(os.path.dirname(cmd[2]))
+        move_to_trash(os.path.dirname(cmd[2]), '上传成功')
     except Exception as e:
-        logging.error(f'Failed to remove directory {os.path.dirname(cmd[2])}: {str(e)}')
+        logging.error(f'Failed to move directory to trash {os.path.dirname(cmd[2])}: {str(e)}')
     # 这一场传完之后再等 UPLOAD_INTERVAL，然后才轮到下一场。
     # celery worker 是 -c 1 串行的，所以这就是「上一场传完 → 等 40 分钟 → 传下一场」。
     logging.info([

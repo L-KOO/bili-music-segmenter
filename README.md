@@ -205,6 +205,43 @@ docker compose restart inaseg inacelery
 | `WORK_DIR` | `./work` | 中间产物目录（宿主机相对路径）。需 ≥ 单场录播 2 倍空间 |
 | `RESTART_POLICY` | `unless-stopped` | 容器重启策略 |
 
+### 回收站
+
+切歌和上传完成后的文件**不会直接删除**，而是移入 `.trash/` 目录，按日期分子目录：
+
+```
+项目目录/.trash/
+├── 2026-11-29/
+│   ├── 夏喘喘_2026-11-24_19-57-30_哆嗦小唱.mp4      ← 源录播
+│   └── 夏喘喘_2026-11-24_19-57-30/                  ← 全部切片
+└── 2026-11-28/
+    └── ...
+```
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `TRASH_ENABLED` | `1` | 是否启用。设 `0` 退回直接删除（不推荐） |
+| `TRASH_DIR` | `/inaseg/.trash` | 回收站根目录（容器内路径，对应宿主机 `./.trash/`） |
+| `TRASH_KEEP_DAYS` | `7` | 保留天数，超期在下次移动文件时自动清理。设 `0` 永久保留 |
+
+**为什么需要它**：切歌流程会删源录播和全部切片，一旦程序有 bug（比如归一化失败、
+切片参数错了），产物就永久丢失。有了回收站，发现问题还能找回原始素材重跑。
+
+**磁盘占用**：约等于原始录播的 1~1.5 倍。磁盘紧张就调小 `TRASH_KEEP_DAYS`。
+
+**手动清理**：
+
+```bash
+# 看回收站占用
+du -sh .trash/
+
+# 删掉 7 天前的
+find .trash -maxdepth 1 -type d -name '2026-*' -mtime +7 -exec rm -rf {} +
+
+# 全部清空
+rm -rf .trash/*
+```
+
 ### 可选：告警
 
 | 变量 | 默认值 | 说明 |
@@ -339,6 +376,14 @@ bili-music-segmenter/
 │   ├── upload_watch.sh       #   上传卡死告警
 │   ├── upload_recover.sh     #   失败自动重投
 │   └── upload_resume.sh      #   断点续传
+│
+├── utils/
+│   ├── ffmpeg.py             #   ffmpeg/ffprobe 封装
+│   ├── filename.py           #   文件名清洗
+│   ├── trash.py              #   回收站（删除前先移入，可找回）
+│   └── timestamp.py          #   时间戳转换
+│
+├── .trash/                   # 回收站（运行时生成，按日期分子目录，可随时清空）
 │
 └── docs/
     ├── MANUAL_INSTALL.md     # 手动安装说明（含 systemd）

@@ -10,6 +10,7 @@ from network.cookieformatter import biliup_to_ytbdl_cookie_write2file
 from network.download import ytbdl
 from utils.filename import strip_medianame_out, put_medianame_backin
 from utils.process import cell_stdout
+from utils.trash import move_to_trash, move_files_to_trash
 from network.biliupload import bilibili_upload, BILIUP_ROUTE
 
 
@@ -126,10 +127,12 @@ class InaBiliup():
             logging.info(['finished stripping and uploading', media])
             clear_failure(media)
             if self.cleanup:
+                # 移入回收站而不是直接删除：切歌产物一旦有问题是不可逆的
                 if os.path.isfile(media):
-                    os.remove(media)
-                for i in stripped_media_names:
-                    os.path.isfile(i) and os.remove(i)
+                    move_to_trash(media, '切歌完成-源录播')
+                move_files_to_trash(
+                    [i for i in stripped_media_names if os.path.isfile(i)],
+                    '切歌完成-切片')
             else:
                 put_medianame_backin(
                     stripped_media_names, media,
@@ -141,7 +144,8 @@ class InaBiliup():
             if self.ignore_errors:
                 for i in glob.glob('*.mp4') + glob.glob('*.aria2') + \
                         glob.glob('*.part'):
-                    os.path.isfile(i) and os.remove(i)
+                    if os.path.isfile(i):
+                        move_to_trash(i, '处理失败-临时文件')
                 # if os.path.isfile(media): os.remove(media)
                 _n = mark_failure(media)
                 logging.error(f'{media} failed ({_n}/{FAIL_LIMIT}). file is \
