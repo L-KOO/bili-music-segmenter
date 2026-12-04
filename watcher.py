@@ -37,12 +37,23 @@ def save_processed(s):
         logging.error(['写入已处理状态失败', repr(e)])
 
 
+def is_url(path):
+    """URL 不是本地文件，没有「写完」这个概念，直接放行。"""
+    return str(path).startswith(('http://', 'https://'))
+
+
 def is_file_stable(path, wait=10, checks=2):
     """判断文件是否已经写完。
 
     要求：mtime 距今 >= wait，且连续 checks 轮（每轮间隔 wait 秒）
     大小与 mtime 都不变。这样跨卷 cp 正在增长的目标文件也会被判为不稳定。
+
+    URL（http/https）直接返回 True：它们是待下载的远端资源，
+    本地没有对应 inode，os.path.getsize 会抛 FileNotFoundError，
+    若照常检查会导致所有 URL 永远被判「不稳定」而反复跳过。
     """
+    if is_url(path):
+        return True
     try:
         s1 = os.path.getsize(path)
         m1 = os.path.getmtime(path)
@@ -108,8 +119,11 @@ if __name__ == '__main__':
                 continue
             if not is_file_stable(
                     i, wait=args.stable_wait, checks=args.stable_checks):
-                logging.info([
-                    '跳过（文件仍在写入或刚落地，下轮再试）', i])
+                if is_url(i):
+                    logging.info(['跳过（远端资源暂不可用，下轮再试）', i])
+                else:
+                    logging.info([
+                        '跳过（文件仍在写入或刚落地，下轮再试）', i])
                 continue
             logging.info([
                 'calling biliupWrapper on', i, 'at',
