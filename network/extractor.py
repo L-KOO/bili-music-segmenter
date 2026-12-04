@@ -210,7 +210,7 @@ def render_config(watch_list):
         lines.append('- extractor: ' + _yaml_scalar(item.get('extractor')))
         lines.append('  url: ' + _yaml_scalar(item.get('url')))
         lines.append('  filter: ' + _yaml_scalar(item.get('filter')))
-        lines.append('  hinter: ' + _yaml_scalar(hinter))
+        lines.append('  hinter: ' + (_yaml_scalar(hinter) if hinter else '""'))
         lines.append('  last_url: ' + _yaml_scalar(item.get('last_url')))
         lines.append('')
     return '\n'.join(lines)
