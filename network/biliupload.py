@@ -8,9 +8,20 @@ from network.extractor import WRAPPER_CONFIG_DIR as CONFIG_DIREC
 from utils.process import cell_stdout
 
 DEFAULT_SETTINGS = {
-    "biliup_routes": ['qn'],
+    "biliup_routes": ['ws'],
 }
-BILIUP_ROUTE = 'qn'  # 'kodo'
+# 上传线路。'qn' 的 probe 域名 upos-cs-upcdnqn.bilivideo.com 已失效(NXDOMAIN)，
+# biliup 0.2.4 遇解析失败会永久卡在 pre_upload 之后（futex 死锁，无超时），
+# 表现为「源文件已不在」以外的静默卡死、队列永久积压。
+# 实测可用：ws / tx / bldsa；ws 已验证完整上传成功。
+# 可用环境变量 UPLOAD_LINE 覆盖。
+BILIUP_ROUTE = os.environ.get('UPLOAD_LINE', 'ws')
+
+# 投稿分区 ID。31=音乐/翻唱，21=日常，138=搞笑。
+UPLOAD_TID = os.environ.get('UPLOAD_TID', '31')
+
+# 转载类型：1=自制，2=转载
+UPLOAD_COPYRIGHT = os.environ.get('UPLOAD_COPYRIGHT', '2')
 RETRY_ROUTES = DEFAULT_SETTINGS['biliup_routes']
 
 
@@ -25,7 +36,7 @@ def bilibili_upload(
         source=None,
         description=None,
         episode_limit=180,
-        route='qn',
+        route=BILIUP_ROUTE,
         useCelery=True):
     # because my ytbdl template is always "[uploader] title.mp4" I can extract
     # out uploader like this and use as a tag:
@@ -70,9 +81,9 @@ def bilibili_upload(
         for x in v:
             cmd.append(x)
         cmd.extend([
-            '--copyright=2',
+            f'--copyright={UPLOAD_COPYRIGHT}',
             f'--desc={description}',
-            '--tid=31',
+            f'--tid={UPLOAD_TID}',
             f'--tag={",".join(tags)}',
             f'--title=[歌切] {title[:60]}{episode_limit_prefix}',
             f'--source={source}',
