@@ -77,12 +77,163 @@ def load_config(config_dir: str, default: dict = {}, encoding: str = 'utf-8') ->
         return initialize_config(config_dir, default, reset=True)
 
 
+# ============================================================================
+# 配置文件的注释与主播名识别
+#
+# 背景：原来的 save_config 用 yaml.dump() 整体重写配置，YAML 注释会全部丢失。
+# 所以注释不能写成 YAML 注释，而是存在每项的 hinter 字段里，
+# 由这里的 render_config() 手工渲染成「注释 + 配置」的文本。
+#
+# hinter 保留用户手写的内容；为空时自动识别 URL 对应的主播名填进去。
+# ============================================================================
+
+_BILI_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+
+
+def _bili_space_name(url):
+    """从 B 站空间链接解析 UID 并查询主播名。失败返回 None。"""
+    try:
+        m = re.search(r'space\.bilibili\.com/(\d+)', url)
+        if not m:
+            return None
+        uid = m.group(1)
+        api = 'https://api.bilibili.com/x/space/acc/info?mid=' + uid
+        headers = {'User-Agent': _BILI_UA,
+                   'Referer': 'https://space.bilibili.com/' + uid}
+        r = requests.get(api, headers=headers, timeout=15)
+        j = r.json()
+        if j.get('code') == 0:
+            return j['data']['name']
+    except Exception as e:
+        logging.warning(['识别 B 站主播名失败', url, repr(e)])
+    return None
+
+
+def _acfun_name(url):
+    """从 A 站用户链接解析 UID 并查询主播名。失败返回 None。"""
+    try:
+        m = re.search(r'acfun\.cn/u/(\d+)', url)
+        if not m:
+            return None
+        uid = m.group(1)
+        api = ('https://www.acfun.cn/rest/pc-direct/user/userInfo'
+               '?userId=' + uid)
+        headers = {'User-Agent': _BILI_UA,
+                   'Referer': 'https://www.acfun.cn/'}
+        r = requests.get(api, headers=headers, timeout=15)
+        j = r.json()
+        name = (j.get('profile') or {}).get('name')
+        if name:
+            return name
+    except Exception as e:
+        logging.warning(['识别 A 站主播名失败', url, repr(e)])
+    return None
+
+
+def resolve_hinter(item):
+    """算出一项该显示什么说明。
+
+    优先级：用户手写的 hinter > 自动识别的链接名 > extractor 类型说明。
+    """
+    existing = (item.get('hinter') or '').strip()
+    if existing:
+        return existing
+
+    url = str(item.get('url') or '')
+    extractor = item.get('extractor') or ''
+
+    is_url = url.startswith('http://') or url.startswith('https://')
+    if not is_url:
+        return '本地录播目录'
+
+    if 'space.bilibili.com' in url:
+        name = _bili_space_name(url)
+        # 识别失败返回空串：不把「未识别」写死进配置，下次运行还会重试
+        return ('B站 ' + name) if name else ''
+    if 'acfun.cn' in url:
+        name = _acfun_name(url)
+        return ('A站 ' + name) if name else ''
+    return extractor or ''
+
+
+def _yaml_scalar(v):
+    """转成 YAML 里安全的标量写法。"""
+    if v is None:
+        return 'null'
+    if v is True:
+        return 'true'
+    if v is False:
+        return 'false'
+    s = str(v)
+    if s == '':
+        return 'null'
+    special = set(':#{}[]&*!|>\'"%@`')
+    if any(c in s for c in special) or s != s.strip():
+        out = s.replace('\\', '\\\\').replace('"', '\\"')
+        return '"' + out + '"'
+    return s
+
+
+HEADER = (
+    '# ' + '=' * 74 + '\n'
+    '# 切歌源配置 —— 决定「从哪里找录播来切」\n'
+    '#\n'
+    '# 每条是一个数据源。hinter 字段是这条源的说明（主播名），\n'
+    '# 可以手改；留空时程序会自动识别链接对应的主播名填进来。\n'
+    '#\n'
+    '# 字段说明：\n'
+    '#   extractor  取源方式：glob / biliuserupload / biliseries.new /\n'
+    '#              biliuserupload.new / acfunuser\n'
+    '#   url        取源地址。glob 填目录通配符，其他填主页或合集链接\n'
+    '#   filter     标题过滤：null / karaoke / hachi / nopart / nogame /\n'
+    '#              no-song-cut / song_from_stream\n'
+    '#   last_url   上次处理到的位置，程序自动维护，不要手改\n'
+    '#   hinter     这条源的说明，留空自动填主播名\n'
+    '#\n'
+    '# 注意：本文件由程序自动重写，这些注释会被保留（说明存在 hinter 字段），\n'
+    '#      但字段顺序与缩进会按程序格式重建。\n'
+    '# ' + '=' * 74 + '\n'
+    '\n'
+)
+
+
+def render_config(watch_list):
+    """把配置渲染成带注释的 YAML 文本。
+
+    每项上方写该源的说明（主播名），下面是该源的字段。
+    这样即使程序反复重写配置，说明也不会丢。
+    """
+    lines = [HEADER]
+    for item in watch_list:
+        hinter = item.get('hinter') or ''
+        lines.append('# ---- ' + (hinter if hinter else '（未命名源）') + ' ----')
+        lines.append('- extractor: ' + _yaml_scalar(item.get('extractor')))
+        lines.append('  url: ' + _yaml_scalar(item.get('url')))
+        lines.append('  filter: ' + _yaml_scalar(item.get('filter')))
+        lines.append('  hinter: ' + _yaml_scalar(hinter))
+        lines.append('  last_url: ' + _yaml_scalar(item.get('last_url')))
+        lines.append('')
+    return '\n'.join(lines)
+
+
 def save_config(config_dir: str, default: dict = {}) -> None:
     try:
         os.replace(config_dir, config_dir + '.old', )
     except FileNotFoundError:
         pass
-    yaml.dump(default, open(config_dir, 'w'),)
+    if isinstance(default, list):
+        for item in default:
+            resolved = resolve_hinter(item)
+            # 只写非空结果：识别失败时保持原样（空），下轮再试
+            if resolved:
+                item['hinter'] = resolved
+            else:
+                item.setdefault('hinter', '')
+        text = render_config(default)
+    else:
+        text = yaml.dump(default, allow_unicode=True, sort_keys=False)
+    with open(config_dir, 'w', encoding='utf-8') as f:
+        f.write(text)
 
 
 def bkup_config(config_dir: str, encoding: str = 'utf-8', backup_day: int = 7) -> None:
