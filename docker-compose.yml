@@ -37,7 +37,7 @@ services:
       - ${WORK_DIR:-./work}:/work
     command: >
       python /inaseg/watcher.py
-      --watch_interval=${WATCH_INTERVAL:-120}
+      --watch_interval=${WATCH_INTERVAL:-21600}
       --stable_wait=${STABLE_WAIT:-10}
       --stable_checks=${STABLE_CHECKS:-2}
     restart: ${RESTART_POLICY:-unless-stopped}

@@ -145,7 +145,8 @@ docker compose logs -f inaseg
 docker compose logs -f inacelery
 ```
 
-往 `RECORDING_DIR` 里放一个录播文件，`WATCH_INTERVAL` 秒内应该能看到日志。
+往 `RECORDING_DIR` 里放一个录播文件，最多等 `WATCH_INTERVAL`（默认 6 小时）后开始处理。
+想立刻验证，可临时改成 `WATCH_INTERVAL=120` 再重启。
 
 ### 第 6 步（可选）：调整投稿分区
 
@@ -185,7 +186,7 @@ docker compose restart inaseg inacelery
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `WATCH_INTERVAL` | `120` | 轮询间隔（秒）。越小响应越快，但频繁 stat 目录。建议 60~300 |
+| `WATCH_INTERVAL` | `21600` | 轮询间隔（秒）。默认 6 小时，攒批统一处理。想更快出片可调小到 3600 |
 | `STABLE_WAIT` | `10` | 文件 mtime 距今超过此秒数才认为写完。防止处理半成品 |
 | `STABLE_CHECKS` | `2` | 连续 N 轮大小/mtime 不变才处理。总等待 = `STABLE_WAIT × (1 + STABLE_CHECKS)`<br>默认值合计 30 秒。网络盘建议调到 3 |
 
